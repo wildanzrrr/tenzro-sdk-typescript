@@ -1,4 +1,4 @@
-import type { RpcClient } from './rpc';
+import type { RpcClient } from "./rpc";
 
 // ── Types ──
 
@@ -10,12 +10,22 @@ export interface CollectionInfo {
   name: string;
   /** Collection ticker symbol */
   symbol: string;
-  /** NFT type (e.g. "ERC-721", "ERC-1155") */
-  nft_type: string;
+  /** NFT standard (e.g. "ERC-721", "ERC-1155") */
+  standard: string;
   /** Creator address */
   creator: string;
   /** EVM contract address for the collection */
   evm_address: string;
+  /** Base URI for collection metadata */
+  base_uri?: string;
+  /** Human-readable description of the collection */
+  description?: string;
+  /** Total number of tokens minted in the collection */
+  total_supply?: number;
+  /** Unix timestamp of collection creation */
+  created_at?: number;
+  /** Cross-VM pointer map (target VM → pointer address) */
+  vm_pointers?: Record<string, string>;
 }
 
 /** Result of minting an NFT. */
@@ -24,8 +34,14 @@ export interface NftMintResult {
   collection_id: string;
   /** Token ID of the newly minted NFT */
   token_id: string;
-  /** Recipient address */
-  recipient: string;
+  /** Owner/recipient address */
+  owner: string;
+  /** Metadata URI */
+  uri?: string;
+  /** Amount minted (relevant for ERC-1155) */
+  amount?: number;
+  /** Mint status */
+  status?: string;
   /** Transaction hash */
   tx_hash?: string;
 }
@@ -36,18 +52,20 @@ export interface NftInfo {
   collection_id: string;
   /** Token ID (omitted when querying collection-level info) */
   token_id?: string;
-  /** NFT or collection name */
-  name: string;
-  /** Metadata URI (e.g. IPFS link) */
-  metadata_uri?: string;
+  /** NFT or collection name (present for collection-level queries) */
+  name?: string;
+  /** Metadata URI for a token */
+  uri?: string;
+  /** Base URI for a collection */
+  base_uri?: string;
   /** Current owner address */
   owner?: string;
 }
 
 /** Result of transferring an NFT. */
 export interface NftTransferResult {
-  /** Transaction hash */
-  tx_hash: string;
+  /** Transaction hash (may be absent if not yet finalized) */
+  tx_hash?: string;
   /** Collection identifier */
   collection_id: string;
   /** Token ID */
@@ -90,16 +108,27 @@ export class NftClient {
    * @param symbol - Collection ticker symbol (e.g. "TFNDR")
    * @param nftType - NFT standard type (e.g. "ERC-721", "ERC-1155")
    * @param creator - Creator address
+   * @param baseUri - Optional base URI for collection metadata
+   * @param description - Optional human-readable description
    * @returns Information about the newly created collection
    */
   async createCollection(
     name: string,
     symbol: string,
     nftType: string,
-    creator: string
+    creator: string,
+    baseUri?: string,
+    description?: string,
   ): Promise<CollectionInfo> {
-    return this.rpc.call<CollectionInfo>('tenzro_createNftCollection', [
-      { name, symbol, nft_type: nftType, creator },
+    return this.rpc.call<CollectionInfo>("tenzro_createNftCollection", [
+      {
+        name,
+        symbol,
+        nft_type: nftType,
+        creator,
+        base_uri: baseUri,
+        description,
+      },
     ]);
   }
 
@@ -108,21 +137,21 @@ export class NftClient {
    * @param collectionId - Collection identifier
    * @param tokenId - Token ID to mint
    * @param to - Recipient address
-   * @param metadataUri - Metadata URI (e.g. IPFS CID or HTTPS URL)
+   * @param uri - Metadata URI (e.g. IPFS CID or HTTPS URL)
    * @returns Mint result with token ID and transaction hash
    */
   async mintNft(
     collectionId: string,
     tokenId: string,
     to: string,
-    metadataUri: string
+    uri: string,
   ): Promise<NftMintResult> {
-    return this.rpc.call<NftMintResult>('tenzro_mintNft', [
+    return this.rpc.call<NftMintResult>("tenzro_mintNft", [
       {
         collection_id: collectionId,
         token_id: tokenId,
         to,
-        metadata_uri: metadataUri,
+        uri,
       },
     ]);
   }
@@ -139,9 +168,9 @@ export class NftClient {
     collectionId: string,
     tokenId: string,
     from: string,
-    to: string
+    to: string,
   ): Promise<NftTransferResult> {
-    return this.rpc.call<NftTransferResult>('tenzro_transferNft', [
+    return this.rpc.call<NftTransferResult>("tenzro_transferNft", [
       { collection_id: collectionId, token_id: tokenId, from, to },
     ]);
   }
@@ -153,7 +182,7 @@ export class NftClient {
    * @returns NFT or collection information
    */
   async getNftInfo(collectionId: string, tokenId?: string): Promise<NftInfo> {
-    return this.rpc.call<NftInfo>('tenzro_getNftInfo', [
+    return this.rpc.call<NftInfo>("tenzro_getNftInfo", [
       { collection_id: collectionId, token_id: tokenId },
     ]);
   }
@@ -164,7 +193,7 @@ export class NftClient {
    * @returns Array of collection information
    */
   async listCollections(creator?: string): Promise<CollectionInfo[]> {
-    return this.rpc.call<CollectionInfo[]>('tenzro_listNftCollections', [
+    return this.rpc.call<CollectionInfo[]>("tenzro_listNftCollections", [
       { creator },
     ]);
   }
@@ -180,9 +209,9 @@ export class NftClient {
   async registerPointer(
     collectionId: string,
     targetVm: string,
-    targetAddress: string
+    targetAddress: string,
   ): Promise<NftPointerResult> {
-    return this.rpc.call<NftPointerResult>('tenzro_registerNftPointer', [
+    return this.rpc.call<NftPointerResult>("tenzro_registerNftPointer", [
       {
         collection_id: collectionId,
         target_vm: targetVm,
